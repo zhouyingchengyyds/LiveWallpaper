@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "i18n.h"
 
 #include <windowsx.h>
 #include <shobjidl.h>
@@ -20,12 +21,24 @@ constexpr float kStatusH = 20.0f;
 constexpr float kBtnH = 40.0f;
 constexpr float kChipH = 30.0f;
 constexpr float kGap = 12.0f;
+constexpr int kHitLang = 1000;
 
 // 从 exe 内嵌资源加载图标（app.rc 里的 IDI_APPICON）
 HICON LoadAppIcon(int cx, int cy)
 {
     return (HICON)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON, cx, cy,
                              LR_DEFAULTCOLOR);
+}
+
+std::wstring ErrorText(PlayerError error)
+{
+    switch (error) {
+    case PlayerError::OpenFailed: return Tr(Str::ErrorOpenFailed);
+    case PlayerError::DeviceCreateFailed: return Tr(Str::ErrorDeviceCreateFailed);
+    case PlayerError::DecodeFailed: return Tr(Str::ErrorDecodeFailed);
+    case PlayerError::DeviceLost: return Tr(Str::ErrorDeviceLost);
+    default: return {};
+    }
 }
 
 }  // namespace
@@ -58,6 +71,10 @@ bool MainWindow::Create(HINSTANCE hInst, bool autostartMode)
     g_main = this;
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
+    settings = LoadSettings();
+    InitLanguage(settings.language);
+    videoPath = settings.videoPath;
+
     WNDCLASSEXW wc = {sizeof(wc)};
     wc.lpfnWndProc = &MainWindow::WndProc;
     wc.hInstance = hInst;
@@ -80,7 +97,7 @@ bool MainWindow::Create(HINSTANCE hInst, bool autostartMode)
     RECT rc = {0, 0, (LONG)std::lround(kClientW * s), (LONG)std::lround(kClientH * s)};
     AdjustWindowRectExForDpi(&rc, kWindowStyle, FALSE, 0, systemDpi);
 
-    hwnd = CreateWindowExW(0, kMainClass, L"动态壁纸", kWindowStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+    hwnd = CreateWindowExW(0, kMainClass, Tr(Str::AppTitle), kWindowStyle, CW_USEDEFAULT, CW_USEDEFAULT,
                            rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, hInst, nullptr);
     if (!hwnd) return false;
 
@@ -100,8 +117,6 @@ bool MainWindow::Create(HINSTANCE hInst, bool autostartMode)
     hPreview = CreateWindowExW(0, kPreviewClass, L"", WS_CHILD, 0, 0, 16, 16, hwnd, nullptr, hInst, nullptr);
 
     monitors = EnumMonitors();
-    settings = LoadSettings();
-    videoPath = settings.videoPath;
 
     if (!CreateRenderTarget()) return false;
     CreateFonts();
@@ -169,11 +184,13 @@ void MainWindow::CreateFonts()
         return;
     if (FAILED(unknown.As(&dw))) return;
 
-    auto create = [this](float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT align,
-                         ComPtr<IDWriteTextFormat>& out) {
-        if (FAILED(dw->CreateTextFormat(L"Microsoft YaHei UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
-                                        DWRITE_FONT_STRETCH_NORMAL, size, L"zh-CN",
-                                        out.ReleaseAndGetAddressOf())))
+    const bool en = GetLanguage() == Lang::En;
+    const wchar_t* family = en ? L"Segoe UI" : L"Microsoft YaHei UI";
+    const wchar_t* locale = en ? L"en-US" : L"zh-CN";
+    auto create = [this, family, locale](float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT align,
+                                         ComPtr<IDWriteTextFormat>& out) {
+        if (FAILED(dw->CreateTextFormat(family, nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                        size, locale, out.ReleaseAndGetAddressOf())))
             return;
         out->SetTextAlignment(align);
         out->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -236,11 +253,16 @@ void MainWindow::Layout()
                      previewSize.cy, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
-    rcBtn[0] = {kMargin, btnTop, kMargin + 116.0f, btnTop + kBtnH};
-    rcBtn[1] = {rcBtn[0].right + kGap, btnTop, rcBtn[0].right + kGap + 132.0f, btnTop + kBtnH};
-    rcBtn[2] = {rcBtn[1].right + kGap, btnTop, rcBtn[1].right + kGap + 116.0f, btnTop + kBtnH};
+    // 英文文案更长，按钮与开关标签按语言加宽
+    const bool en = GetLanguage() == Lang::En;
+    const float btnW[3] = {en ? 140.0f : 116.0f, en ? 160.0f : 132.0f, en ? 144.0f : 116.0f};
+    const float switchLabelW = en ? 150.0f : 96.0f;
+    rcBtn[0] = {kMargin, btnTop, kMargin + btnW[0], btnTop + kBtnH};
+    rcBtn[1] = {rcBtn[0].right + kGap, btnTop, rcBtn[0].right + kGap + btnW[1], btnTop + kBtnH};
+    rcBtn[2] = {rcBtn[1].right + kGap, btnTop, rcBtn[1].right + kGap + btnW[2], btnTop + kBtnH};
     rcSwitch = {W - kMargin - 44.0f, btnTop + 8.0f, W - kMargin, btnTop + 32.0f};
-    rcSwitchLabel = {rcSwitch.left - 96.0f, btnTop + 8.0f, rcSwitch.left - 8.0f, btnTop + 32.0f};
+    rcSwitchLabel = {rcSwitch.left - switchLabelW, btnTop + 8.0f, rcSwitch.left - 8.0f, btnTop + 32.0f};
+    rcLang = {W - kMargin - 76.0f, 22.0f, W - kMargin, 46.0f};
 
     rcChips.clear();
     if (multi) {
@@ -286,8 +308,20 @@ void MainWindow::OnPaint()
     rt->BeginDraw();
     rt->Clear(D2D1::ColorF(0x1B1B1B));
 
-    DrawLabel(L"动态壁纸", fmtTitle.Get(), {kMargin, 20.0f, W - kMargin, 50.0f}, 0xF2F2F2);
+    DrawLabel(Tr(Str::AppTitle), fmtTitle.Get(), {kMargin, 20.0f, W - kMargin, 50.0f}, 0xF2F2F2);
     DrawLabel(SubtitleText(), fmtSub.Get(), {kMargin, 52.0f, W - kMargin, 74.0f}, 0x9A9A9A);
+
+    // 语言切换
+    {
+        bool hovered = (hover == kHitLang);
+        ComPtr<ID2D1SolidColorBrush> fill = Brush(hovered ? 0x2E2E2E : 0x262626);
+        ComPtr<ID2D1SolidColorBrush> border = Brush(hovered ? 0x4A4A4A : 0x3A3A3A);
+        if (fill && border) {
+            rt->FillRoundedRectangle(D2D1::RoundedRect(rcLang, 8.0f, 8.0f), fill.Get());
+            rt->DrawRoundedRectangle(D2D1::RoundedRect(rcLang, 8.0f, 8.0f), border.Get(), 1.0f);
+        }
+        DrawLabel(Tr(Str::LangSwitch), fmtChip.Get(), rcLang, hovered ? 0xFFFFFF : 0xD0D0D0);
+    }
 
     // 预览框
     {
@@ -297,7 +331,7 @@ void MainWindow::OnPaint()
             rt->FillRoundedRectangle(D2D1::RoundedRect(rcPreview, 6.0f, 6.0f), fill.Get());
             rt->DrawRoundedRectangle(D2D1::RoundedRect(rcPreview, 6.0f, 6.0f), border.Get(), 1.0f);
         }
-        if (!hasVideo) DrawLabel(L"选择视频后在此预览实际效果", fmtSub.Get(), rcPreview, 0x6A6A6A);
+        if (!hasVideo) DrawLabel(Tr(Str::PreviewHint), fmtSub.Get(), rcPreview, 0x6A6A6A);
     }
 
     // 显示器选择
@@ -322,9 +356,9 @@ void MainWindow::OnPaint()
         bool enabled;
     };
     const ButtonInfo buttons[3] = {
-        {L"选择视频", false, true},
-        {L"应用为壁纸", true, true},
-        {L"停止壁纸", false, wantWallpaper},
+        {Tr(Str::BtnChooseVideo), false, true},
+        {Tr(Str::BtnApplyWallpaper), true, true},
+        {Tr(Str::BtnStopWallpaper), false, wantWallpaper},
     };
     for (int i = 0; i < 3; ++i) {
         bool hovered = (hover == i) && buttons[i].enabled;
@@ -359,11 +393,11 @@ void MainWindow::OnPaint()
         float cy = (rcSwitch.top + rcSwitch.bottom) * 0.5f;
         ComPtr<ID2D1SolidColorBrush> knob = Brush(0xFFFFFF);
         if (knob) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 9.0f, 9.0f), knob.Get());
-        DrawLabel(L"开机自启", fmtLabel.Get(), rcSwitchLabel, (hover == 3) ? 0xFFFFFF : 0xD0D0D0);
+        DrawLabel(Tr(Str::AutostartLabel), fmtLabel.Get(), rcSwitchLabel, (hover == 3) ? 0xFFFFFF : 0xD0D0D0);
     }
 
     DrawLabel(StatusText(), fmtStatus.Get(), {kMargin, statusTop, W - kMargin, statusTop + kStatusH},
-              status.error.empty() ? 0x9A9A9A : 0xF87171);
+              status.error == PlayerError::None ? 0x9A9A9A : 0xF87171);
 
     HRESULT hr = rt->EndDraw();
     if (hr == D2DERR_RECREATE_TARGET) {
@@ -377,6 +411,7 @@ int MainWindow::HitTest(float x, float y) const
     auto inside = [x, y](const D2D1_RECT_F& r) {
         return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     };
+    if (inside(rcLang)) return kHitLang;
     if (inside(rcSwitch) || inside(rcSwitchLabel)) return 3;
     for (int i = 0; i < 3; ++i) {
         if (i == 2 && !wantWallpaper) continue;
@@ -421,6 +456,8 @@ void MainWindow::OnLButtonUp(float x, float y)
         StopWallpaper();
     } else if (action == 3) {
         ToggleAutostart();
+    } else if (action == kHitLang) {
+        ToggleLanguage();
     } else if (action >= 4) {
         selMonitor = action - 4;
         Layout();
@@ -479,9 +516,9 @@ void MainWindow::OnTray(LPARAM lParam)
 
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-    AppendMenuW(menu, MF_STRING, 1, L"显示主界面");
+    AppendMenuW(menu, MF_STRING, 1, Tr(Str::TrayShow));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 2, L"退出");
+    AppendMenuW(menu, MF_STRING, 2, Tr(Str::TrayExit));
 
     POINT pt = {};
     GetCursorPos(&pt);
@@ -528,11 +565,11 @@ bool MainWindow::PickVideoFile(std::wstring& out)
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
 
     const COMDLG_FILTERSPEC filters[] = {
-        {L"视频文件", L"*.mp4;*.mkv;*.avi;*.wmv;*.mov;*.webm;*.m4v;*.mpg;*.mpeg;*.ts;*.flv"},
-        {L"所有文件", L"*.*"},
+        {Tr(Str::FilterVideoFiles), L"*.mp4;*.mkv;*.avi;*.wmv;*.mov;*.webm;*.m4v;*.mpg;*.mpeg;*.ts;*.flv"},
+        {Tr(Str::FilterAllFiles), L"*.*"},
     };
     dialog->SetFileTypes(_countof(filters), filters);
-    dialog->SetTitle(L"选择壁纸视频");
+    dialog->SetTitle(Tr(Str::DialogTitle));
 
     hr = dialog->Show(hwnd);
     if (FAILED(hr)) {
@@ -617,6 +654,19 @@ void MainWindow::ToggleAutostart()
     settings.autostart = !settings.autostart;
     SetAutostart(settings.autostart);
     SaveSettings(settings);
+}
+
+void MainWindow::ToggleLanguage()
+{
+    SetLanguage(GetLanguage() == Lang::Zh ? Lang::En : Lang::Zh);
+    settings.language = CurrentLanguageTag();
+    SaveSettings(settings);
+    dw.Reset();
+    CreateFonts();
+    SetWindowTextW(hwnd, Tr(Str::AppTitle));
+    UpdateTrayTip();
+    Layout();
+    Invalidate();
 }
 
 bool MainWindow::TryStartWallpaper()
@@ -707,26 +757,38 @@ void MainWindow::AddTrayIcon()
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_APP_TRAY;
     nid.hIcon = hIcon;
-    wcscpy_s(nid.szTip, L"动态壁纸");
+    wcscpy_s(nid.szTip, Tr(Str::AppTitle));
     Shell_NotifyIconW(NIM_ADD, &nid);
+}
+
+void MainWindow::UpdateTrayTip()
+{
+    NOTIFYICONDATAW nid = {};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_TIP;
+    wcscpy_s(nid.szTip, Tr(Str::AppTitle));
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
 std::wstring MainWindow::SubtitleText() const
 {
-    if (videoPath.empty()) return L"选择一个视频，预览后应用到桌面";
+    if (videoPath.empty()) return Tr(Str::SubtitleEmpty);
     size_t pos = videoPath.find_last_of(L"\\/");
     return (pos == std::wstring::npos) ? videoPath : videoPath.substr(pos + 1);
 }
 
 std::wstring MainWindow::StatusText() const
 {
-    if (!status.error.empty()) return status.error;
-    if (!status.opened) return L"未选择视频";
+    if (status.error != PlayerError::None) return ErrorText(status.error);
+    if (!status.opened) return Tr(Str::StatusNoVideo);
 
     wchar_t buf[256] = {};
-    swprintf_s(buf, L"%s · %u×%u · %s", status.hardware ? L"硬件解码" : L"软件解码", status.srcW, status.srcH,
-               status.paused ? L"已暂停（全屏程序运行中）"
-                             : (status.wallpaperOn ? L"壁纸运行中" : L"仅预览"));
+    swprintf_s(buf, L"%s · %u×%u · %s", Tr(status.hardware ? Str::StatusHardware : Str::StatusSoftware),
+               status.srcW, status.srcH,
+               Tr(status.paused ? Str::StatusPaused
+                                : (status.wallpaperOn ? Str::StatusWallpaperOn : Str::StatusPreviewOnly)));
     return buf;
 }
 
@@ -735,7 +797,7 @@ std::wstring MainWindow::ChipText(size_t index) const
     if (index >= monitors.size()) return {};
     const RECT& rc = monitors[index].rc;
     wchar_t buf[128] = {};
-    swprintf_s(buf, L"显示器 %u · %d×%d", (unsigned)(index + 1), rc.right - rc.left, rc.bottom - rc.top);
+    swprintf_s(buf, Tr(Str::MonitorChipFmt), (unsigned)(index + 1), rc.right - rc.left, rc.bottom - rc.top);
     return buf;
 }
 

@@ -34,6 +34,7 @@ AppSettings LoadSettings()
     HKEY h = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_READ, &h) == ERROR_SUCCESS) {
         s.videoPath = ReadString(h, L"VideoPath");
+        s.language = ReadString(h, L"Language");
         RegCloseKey(h);
     }
     // 以 Run 项的实际状态为准
@@ -47,6 +48,7 @@ void SaveSettings(const AppSettings& s)
     if (RegCreateKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, nullptr, 0, KEY_WRITE, nullptr, &h, nullptr) != ERROR_SUCCESS)
         return;
     WriteString(h, L"VideoPath", s.videoPath);
+    WriteString(h, L"Language", s.language);
     DWORD v = s.autostart ? 1 : 0;
     RegSetValueExW(h, L"Autostart", 0, REG_DWORD, (const BYTE*)&v, sizeof(v));
     RegCloseKey(h);

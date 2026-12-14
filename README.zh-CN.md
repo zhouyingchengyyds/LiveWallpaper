@@ -41,11 +41,14 @@ LiveWallpaper 是一个 Windows 桌面动态壁纸小工具：选一个本地视
 - **托盘常驻** —— 关闭主窗口时隐藏到系统托盘，托盘菜单可随时唤出或退出。
 - **开机自启** —— 一键开关，`--autostart` 静默启动并自动恢复上一次的壁纸。
 - **原生深色界面** —— Direct2D + DirectWrite 自绘，适配高 DPI（Per-Monitor V2）与深色标题栏。
+- **中英双语界面** —— 默认跟随 Windows 显示语言，右上角按钮可随时一键切换 English / 中文，并记住你的选择。
 - **自动恢复** —— 重启资源管理器（Explorer）或修改分辨率 / 显示器布局后，自动重新挂载壁纸并重建交换链。
 
 ## 下载使用
 
 前往 [Releases](https://github.com/zhouyingchengyyds/LiveWallpaper/releases/latest) 下载 `LiveWallpaper.exe`，双击即可运行，无需安装。
+
+界面语言默认跟随 Windows 显示语言（简体中文 / English），也可以点击右上角按钮随时切换。
 
 1. 点击「选择视频」挑一个本地视频，预览框会按所选显示器的宽高比实时预览；
 2. 多显示器时在预览框下方切换目标显示器；
@@ -96,11 +99,12 @@ src\wallpaper.h / wallpaper.cpp  壁纸宿主窗口查找与每显示器壁纸�
 src\player.h / player.cpp    工作线程：命令队列、节拍、全屏暂停、状态回传
 src\ui.h / ui.cpp            D2D 主界面、预览子窗口、托盘、文件对话框
 src\settings.h / settings.cpp    注册表配置与开机自启
+src\i18n.h / i18n.cpp        界面语言（zh / en）：文案表、系统语言检测、Tr()
 src\main.cpp                 wWinMain：DPI 感知、单实例、崩溃转储、消息循环
-docs\视频壁纸软件实现计划.md    完整设计文档与踩坑记录
+docs\DESIGN.md               完整设计文档与踩坑记录
 ```
 
-更多实现细节（硬件解码管线、壁纸宿主查找、全屏暂停、踩坑点等）见 [docs/视频壁纸软件实现计划.md](docs/视频壁纸软件实现计划.md)。
+更多实现细节（硬件解码管线、壁纸宿主查找、全屏暂停、踩坑点等）见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 从源码构建
 

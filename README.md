@@ -41,21 +41,24 @@ Instead of Electron / WPF / WebView2, it is built from scratch with **C++17 + Wi
 - **Lives in the tray** — closing the main window hides it to the notification area; the tray menu brings it back or exits.
 - **Autostart** — one toggle; `--autostart` starts silently and restores the last wallpaper.
 - **Native dark UI** — custom-drawn with Direct2D + DirectWrite, Per-Monitor V2 DPI aware, with a dark title bar.
+- **English and Chinese UI** — follows the Windows display language automatically, and the button in the top-right corner switches languages instantly; your choice is remembered.
 - **Self-healing** — re-attaches the wallpaper and rebuilds swap chains after an Explorer restart or a resolution / display layout change.
 
 ## Download
 
 Grab `LiveWallpaper.exe` from [Releases](https://github.com/zhouyingchengyyds/LiveWallpaper/releases/latest) and double-click it — no installation required.
 
-1. Click **选择视频** (Choose video) and pick a local video; the preview mirrors the selected monitor's aspect ratio in real time.
+The UI language follows your Windows display language (English or Simplified Chinese); use the button in the top-right corner to switch at any time.
+
+1. Click **Choose Video** and pick a local video; the preview mirrors the selected monitor's aspect ratio in real time.
 2. With multiple monitors, switch the target monitor below the preview.
-3. Click **应用为壁纸** (Apply as wallpaper) — the video now plays behind your desktop icons.
-4. Turn on **开机自启** (Start with Windows) if you want it to launch automatically.
-5. Click **停止壁纸** (Stop wallpaper) to return to a static desktop.
+3. Click **Apply Wallpaper** — the video now plays behind your desktop icons.
+4. Turn on **Start with Windows** if you want it to launch automatically.
+5. Click **Stop Wallpaper** to return to a static desktop.
 
 Settings are stored in `HKCU\Software\LiveWallpaper\Settings` and the autostart entry in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; nothing else is left behind. Diagnostic logs are written to `%TEMP%\LiveWallpaper.log`.
 
-**Requirements**: Windows 10 / 11 x64. The UI is currently in Simplified Chinese.
+**Requirements**: Windows 10 / 11 x64.
 
 ## How it works
 
@@ -96,11 +99,12 @@ src\wallpaper.h / wallpaper.cpp  wallpaper host lookup and per-monitor window ma
 src\player.h / player.cpp    worker thread: command queue, pacing, fullscreen pause, status
 src\ui.h / ui.cpp            D2D main UI, preview child window, tray, file dialog
 src\settings.h / settings.cpp    registry settings and autostart
+src\i18n.h / i18n.cpp        UI language (zh / en): string table, system-language detection, Tr()
 src\main.cpp                 wWinMain: DPI awareness, single instance, crash dumps, message loop
-docs\视频壁纸软件实现计划.md    design document and pitfall notes (in Chinese)
+docs\DESIGN.md               design document and implementation notes (pitfalls)
 ```
 
-For deeper implementation details (hardware decode pipeline, wallpaper host lookup, fullscreen pause, pitfalls, etc.), see [docs/视频壁纸软件实现计划.md](docs/视频壁纸软件实现计划.md) (written in Chinese).
+For deeper implementation details (hardware decode pipeline, wallpaper host lookup, fullscreen pause, pitfalls, etc.), see [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Build from source
 
@@ -116,7 +120,6 @@ build.bat debug    :: outputs build\LiveWallpaper_d.exe (with debug info)
 ## Known limitations
 
 - Windows 10 / 11 x64 only.
-- The UI is currently in Simplified Chinese.
 - The wallpaper is silent — no audio by design.
 - Playable formats depend on the Media Foundation codecs installed on your system; HEVC, for example, may require the system extension.
 - On GPU device loss / driver reset, playback stops with a status message instead of recovering automatically.

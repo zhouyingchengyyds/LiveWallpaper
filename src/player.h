@@ -4,6 +4,8 @@
 #include "gfx.h"
 #include "video.h"
 
+enum class PlayerError { None, OpenFailed, DeviceCreateFailed, DecodeFailed, DeviceLost };
+
 struct PlayerStatus {
     bool opened = false;
     bool hardware = false;
@@ -12,7 +14,7 @@ struct PlayerStatus {
     bool deviceLost = false;
     UINT srcW = 0;
     UINT srcH = 0;
-    std::wstring error;
+    PlayerError error = PlayerError::None;
 };
 
 // 唯一使用 D3D11 / Media Foundation 的线程：解码 + 渲染 + 节拍都在这里

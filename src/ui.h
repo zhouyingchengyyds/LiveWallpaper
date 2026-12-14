@@ -37,6 +37,7 @@ private:
     void ApplyWallpaper();
     void StopWallpaper();
     void ToggleAutostart();
+    void ToggleLanguage();
     bool PickVideoFile(std::wstring& out);
     bool TryStartWallpaper();
     void RebuildWallpaper();
@@ -45,6 +46,7 @@ private:
     void ShowFromTray();
     void HideToTray();
     void AddTrayIcon();
+    void UpdateTrayTip();
 
     std::wstring SubtitleText() const;
     std::wstring StatusText() const;
@@ -85,6 +87,7 @@ private:
     D2D1_RECT_F rcBtn[3] = {};
     D2D1_RECT_F rcSwitch = {};
     D2D1_RECT_F rcSwitchLabel = {};
+    D2D1_RECT_F rcLang = {};
     std::vector<D2D1_RECT_F> rcChips;
 
     int hover = -1;

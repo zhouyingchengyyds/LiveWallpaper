@@ -187,10 +187,10 @@ void Player::Execute(Command& cmd)
             status.hardware = false;
             status.srcW = 0;
             status.srcH = 0;
-            status.error = L"无法打开该视频（格式或解码器不支持）";
+            status.error = PlayerError::OpenFailed;
         } else {
             status.opened = true;
-            status.error.clear();
+            status.error = PlayerError::None;
             status.hardware = src.IsHardware();
             status.srcW = src.SrcWidth();
             status.srcH = src.SrcHeight();
@@ -276,7 +276,7 @@ void Player::ThreadMain()
 
     gfxOk = gfx.Init();
     if (!gfxOk) {
-        status.error = L"无法创建 Direct3D 设备";
+        status.error = PlayerError::DeviceCreateFailed;
         PostStatus();
     }
 
@@ -308,7 +308,7 @@ void Player::ThreadMain()
             Log(L"[player] ReadNext failed hr=0x%08X", (unsigned)hr);
             src.Close();
             status.opened = false;
-            status.error = L"视频解码失败";
+            status.error = PlayerError::DecodeFailed;
             PostStatus();
             continue;
         }
@@ -381,7 +381,7 @@ void Player::ThreadMain()
             src.Close();
             status.opened = false;
             status.deviceLost = true;
-            status.error = L"显卡设备丢失，请重新应用壁纸";
+            status.error = PlayerError::DeviceLost;
             PostStatus();
             continue;
         }
