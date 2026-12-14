@@ -1,0 +1,17 @@
+# Build output
+/build/
+*.obj
+*.res
+*.map
+*.pdb
+*.ilk
+*.idb
+*.exp
+*.dmp
+*.log
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.user
